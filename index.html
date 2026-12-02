@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpamCheck | SMS Classifier</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#192637;font:15px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}header{background:#14283d;color:white;padding:23px 6vw;display:flex;justify-content:space-between;align-items:center}header strong{font-size:22px;letter-spacing:-.5px}header span{font-size:12px;color:#b8cadd}main{max-width:1000px;margin:35px auto;padding:0 20px}h1{font-size:36px;line-height:1.15;letter-spacing:-1.2px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}p{margin:0 0 18px;color:#506276}.layout{display:grid;grid-template-columns:1.55fr 1fr;gap:20px;align-items:start}.panel{background:white;border:1px solid #dde4eb;border-radius:15px;padding:24px;box-shadow:0 4px 18px #14283d09}label{font-weight:650}textarea{display:block;width:100%;resize:vertical;min-height:155px;margin:8px 0;padding:14px;border:1px solid #b7c6d6;border-radius:9px;font:inherit;color:inherit}textarea:focus{outline:2px solid #2563eb;outline-offset:1px}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}button{font:inherit;font-weight:650;cursor:pointer;border:0;border-radius:8px;padding:10px 16px;background:#e9eef5;color:#243b53}button.primary{background:#245dc1;color:white}button:disabled{opacity:.55;cursor:wait}.samples{margin-top:18px;border-top:1px solid #e5ebf0;padding-top:16px}.samples button{font-size:13px;margin:5px 4px 0 0;padding:7px 11px}.result{margin:18px 0 0;border-radius:10px;padding:16px;border:1px solid #ccd5e1}.result.spam{background:#fff1ef;border-color:#ebc0b9}.result.ham{background:#eaf7ef;border-color:#b6ddc3}.result.error{background:#fff1ef}.result h2{margin-bottom:4px}.track{height:9px;border-radius:9px;background:#dbe3ea;overflow:hidden}.track i{display:block;height:100%;background:#355f9a;transition:width .3s}small{color:#506276}.metric-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{padding:13px;border:1px solid #e0e6ed;border-radius:8px}.metric b{display:block;font-size:25px;line-height:1.3}.metric span{font-size:12px;color:#506276}table{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}th,td{text-align:center;padding:8px;border:1px solid #e0e6ed}th{background:#f2f5f8}footer{margin:24px 0;font-size:12px;color:#5a697b}.data{font-size:13px;margin-top:15px}a{color:#245dc1}@media(max-width:700px){.layout{grid-template-columns:1fr}h1{font-size:29px}header span{display:none}}
+</style>
+</head>
+<body>
+<header><strong>SpamCheck</strong><span>Machine Learning / Natural Language Processing</span></header>
+<main>
+<h1>SMS Spam Detection</h1><p>Enter a text message to classify it as spam or a normal message (ham).</p>
+<div class="layout">
+<section class="panel"><h2>Check a message</h2>
+<form id="form"><label for="message">Message text</label><textarea id="message" maxlength="5000" required placeholder="Type or paste an SMS here..."></textarea><small id="count">0 / 5000 characters</small><div class="actions"><button class="primary" id="submit" type="submit">Detect spam</button><button id="clear" type="button">Clear</button></div></form>
+<div id="result" class="result" aria-live="polite" hidden><h2 id="label"></h2><p id="confidence"></p><div id="probability"><small id="risk"></small><div class="track"><i id="bar" style="width:0%"></i></div><small>Estimated model probability, not a guarantee.</small></div></div>
+<div class="samples"><label>Try an example</label><div><button type="button" data-example="Congratulations! You have won a free cash prize. Call now to claim your reward!">Prize offer</button><button type="button" data-example="Hey, are we meeting at college tomorrow morning?">College message</button><button type="button" data-example="URGENT! Claim your free voucher now. Text WIN to receive your prize.">Urgent offer</button></div></div>
+</section>
+<aside class="panel"><h2>Model performance</h2><p>Measured on the held-out 20% test set.</p><div class="metric-grid" id="metrics"><div class="metric">Loading...</div></div><div class="data" id="dataset"></div><h2 style="margin-top:22px">Confusion matrix</h2><small>Rows: actual / Columns: predicted</small><table><thead><tr><th>Actual</th><th>Ham</th><th>Spam</th></tr></thead><tbody id="matrix"></tbody></table><p style="font-size:12px;margin-top:16px;margin-bottom:0">TF-IDF + Logistic Regression. Dataset: <a href="https://archive.ics.uci.edu/dataset/228/sms+spam+collection" target="_blank" rel="noopener">UCI SMS Spam Collection</a>.</p></aside>
+</div><footer>Educational project. English SMS classification only. Messages are processed locally; predictions may be incorrect. Do not rely on this as your only spam filter.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const pct = x => (x * 100).toFixed(1) + '%';
+const msg = $('message');
+let requestId = 0;
+function updateCount(){ $('count').textContent = msg.value.length + ' / 5000 characters'; }
+function resetResult(){ requestId++; $('submit').disabled=false; $('result').hidden=true; }
+msg.addEventListener('input',()=>{updateCount();resetResult();});
+$('clear').onclick=()=>{msg.value='';updateCount();resetResult();msg.focus();};
+document.querySelectorAll('[data-example]').forEach(b=>b.onclick=()=>{msg.value=b.dataset.example;updateCount();resetResult();msg.focus();});
+function showError(message){$('result').hidden=false;$('result').className='result error';$('label').textContent='Unable to classify';$('confidence').textContent=message;$('probability').hidden=true;}
+$('form').onsubmit=async e=>{e.preventDefault();const current=++requestId;const text=msg.value.trim();if(!text){showError('Please enter a message.');return;}$('submit').disabled=true;
+try{const response=await fetch('/api/predict',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const d=await response.json();if(current!==requestId)return;if(!response.ok)throw Error(d.error);$('result').hidden=false;$('result').className='result '+d.label;$('label').textContent=d.label==='spam'?'SPAM — suspicious message':'HAM — normal message';$('confidence').textContent='Model confidence: '+pct(d.confidence);$('probability').hidden=false;$('risk').textContent='Estimated spam probability: '+pct(d.spam_probability);$('bar').style.width=pct(d.spam_probability);}catch(err){if(current===requestId)showError(err.message);}finally{if(current===requestId)$('submit').disabled=false;}};
+fetch('/api/metrics').then(r=>{if(!r.ok)throw Error('Metrics unavailable');return r.json();}).then(d=>{ $('metrics').innerHTML='';for(const [key,name] of [['accuracy','Accuracy'],['precision','Spam precision'],['recall','Spam recall'],['f1','Spam F1 score']]){const div=document.createElement('div');div.className='metric';const b=document.createElement('b');b.textContent=pct(d[key]);const label=document.createElement('span');label.textContent=name;div.append(b,label);$('metrics').append(div);}$('dataset').textContent=`${d.total.toLocaleString()} unique messages (${d.ham} ham / ${d.spam} spam). Training: ${d.train}; testing: ${d.test}.`;for(const [i,label] of ['Ham','Spam'].entries()){const tr=document.createElement('tr');for(const v of [label,...d.matrix[i]]){const td=document.createElement('td');td.textContent=v;tr.append(td);}$('matrix').append(tr);}}).catch(()=>{$('metrics').textContent='Unable to load performance metrics.';});
+</script>
+</body></html>
